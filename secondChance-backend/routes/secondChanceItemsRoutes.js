@@ -1,92 +1,108 @@
 const express = require('express');
 const multer = require('multer');
+const { ObjectId } = require('mongodb');
 const path = require('path');
-const fs = require('fs');
 const router = express.Router();
 const connectToDatabase = require('../models/db');
-const logger = require('../logger');
 
-// Define the upload directory path
-const directoryPath = 'public/images';
-
-// Set up storage for uploaded files
 const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, directoryPath); // Specify the upload directory
-  },
-  filename: function (req, file, cb) {
-    cb(null, file.originalname); // Use the original file name
-  },
+    destination: 'public/images',
+    filename: (req, file, cb) => {
+        cb(null, Date.now() + '-' + path.basename(file.originalname));
+    }
 });
 
-const upload = multer({ storage: storage });
+const upload = multer({
+    storage,
+    limits: { fileSize: 5000000 }
+});
 
+function itemFilter(id) {
+    const filters = [{ id: id }];
+    if (ObjectId.isValid(id)) {
+        filters.push({ _id: new ObjectId(id) });
+    }
+    return { $or: filters };
+}
 
-// Get all secondChanceItems
+// GET /api/secondchance/items
 router.get('/', async (req, res, next) => {
-    logger.info('/ called');
     try {
-        //Step 2: task 1 - insert code here
-        //Step 2: task 2 - insert code here
-        //Step 2: task 3 - insert code here
-        //Step 2: task 4 - insert code here
-
-        const collection = db.collection("secondChanceItems");
-        const secondChanceItems = await collection.find({}).toArray();
-        res.json(secondChanceItems);
-    } catch (e) {
-        logger.console.error('oops something went wrong', e)
-        next(e);
-    }
-});
-
-// Add a new item
-router.post('/', {Step 3: Task 6 insert code here}, async(req, res,next) => {
-    try {
-
-        //Step 3: task 1 - insert code here
-        //Step 3: task 2 - insert code here
-        //Step 3: task 3 - insert code here
-        //Step 3: task 4 - insert code here
-        //Step 3: task 5 - insert code here
-        res.status(201).json(secondChanceItem.ops[0]);
+        const db = await connectToDatabase();
+        const items = await db.collection('secondChanceItems')
+            .find({}).toArray();
+        res.json(items);
     } catch (e) {
         next(e);
     }
 });
 
-// Get a single secondChanceItem by ID
+// POST /api/secondchance/items
+router.post('/', upload.single('file'), async (req, res, next) => {
+    try {
+        const db = await connectToDatabase();
+
+        const item = {
+            ...req.body,
+            id: Date.now().toString(),
+            date_added: Math.floor(Date.now() / 1000)
+        };
+
+        if (req.file) {
+            item.image = '/images/' + req.file.filename;
+        }
+
+        const result = await db.collection('secondChanceItems')
+            .insertOne(item);
+
+        res.status(201).json({
+            ...item,
+            _id: result.insertedId
+        });
+    } catch (e) {
+        next(e);
+    }
+});
+
+// GET /api/secondchance/items/:id
 router.get('/:id', async (req, res, next) => {
     try {
-        //Step 4: task 1 - insert code here
-        //Step 4: task 2 - insert code here
-        //Step 4: task 3 - insert code here
-        //Step 4: task 4 - insert code here
+        const db = await connectToDatabase();
+        const item = await db.collection('secondChanceItems')
+            .findOne(itemFilter(req.params.id));
+
+        if (!item) {
+            return res.status(404).json({ error: 'Item not found' });
+        }
+
+        res.json(item);
     } catch (e) {
         next(e);
     }
 });
 
-// Update and existing item
-router.put('/:id', async(req, res,next) => {
+router.put('/:id', async (req, res, next) => {
     try {
-        //Step 5: task 1 - insert code here
-        //Step 5: task 2 - insert code here
-        //Step 5: task 3 - insert code here
-        //Step 5: task 4 - insert code here
-        //Step 5: task 5 - insert code here
+        const db = await connectToDatabase();
+        const { _id, ...changes } = req.body;
+
+        const result = await db.collection('secondChanceItems')
+            .updateOne(itemFilter(req.params.id), { $set: changes });
+
+        res.status(result.matchedCount ? 200 : 404).json(result);
     } catch (e) {
         next(e);
     }
 });
 
-// Delete an existing item
-router.delete('/:id', async(req, res,next) => {
+router.delete('/:id', async (req, res, next) => {
     try {
-        //Step 6: task 1 - insert code here
-        //Step 6: task 2 - insert code here
-        //Step 6: task 3 - insert code here
-        //Step 6: task 4 - insert code here
+        const db = await connectToDatabase();
+
+        const result = await db.collection('secondChanceItems')
+            .deleteOne(itemFilter(req.params.id));
+
+        res.status(result.deletedCount ? 200 : 404).json(result);
     } catch (e) {
         next(e);
     }
